@@ -26,6 +26,7 @@ one-click Combine/Split action, print/PDF export, reference-data CRUD
 (courses, teachers, rooms, batches, time slots), routine versions
 (draft/publish), teacher account/login management, reschedule-request
 approval, and notices.
+Teaching assignments per routine version, with teacher-first course suggestions when adding a class and a separate printable list.
 
 **Teacher** — read-only Full Routine (the whole department's schedule, not
 just their own classes), "My Classes"/"My Courses" (their own), a

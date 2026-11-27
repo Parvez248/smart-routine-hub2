@@ -8,6 +8,8 @@ import { Message } from "@/app/components/ui/Message";
 import { isValidLabStart, type Period } from "@/lib/ui/periods";
 import { courseOptionLabel } from "./RowBadges";
 import { sectionOptionsFor, sectionOptionLabel } from "@/lib/ui/sections";
+import { assignedCourses, assignmentsForTeacher, useAssignments, type AssignmentView } from "./useAssignments";
+import { AssignedCourseChips, AssignmentAdvice } from "./AssignmentHints";
 
 type RefCourse = { id: number; code: string; title: string; type: string };
 type RefTeacher = { id: number; initials: string; name: string };
@@ -92,6 +94,12 @@ function bodyFor(form: SessionFormValues, timeSlotId: number, versionId: number)
 // Step 52: the periods come from the routine version being edited, not
 // from a single global list, so the slots offered (and which of them a lab
 // may start at) are the ones that version actually schedules against.
+//
+// Step 54: Teacher comes first in the course/teacher/room row, and when the
+// version has teaching assignments, choosing a teacher offers that
+// teacher's assigned courses (chips + a top group in the Course list).
+// Advice only — the request sent to /api/sessions is unchanged, and a
+// version with no assignments shows none of it.
 export function SessionDialog({
   open,
   onOpenChange,
@@ -115,6 +123,7 @@ export function SessionDialog({
   const [submitting, setSubmitting] = useState(false);
   const [freeRooms, setFreeRooms] = useState<RefRoom[] | null>(null);
   const [freeRoomsLoading, setFreeRoomsLoading] = useState(false);
+  const { assignments, hasAny: hasAssignments } = useAssignments(versionId);
 
   useEffect(() => {
     if (open && !ref) {
@@ -207,6 +216,11 @@ export function SessionDialog({
   if (!form) return null;
   const isEdit = Boolean(form.id);
 
+  const selectedTeacher = ref?.teachers.find((t) => String(t.id) === form.teacherId);
+  const teacherAssignedCourses = hasAssignments
+    ? assignedCourses(assignmentsForTeacher(assignments, form.teacherId, form.batchId))
+    : [];
+
   // Generic field setter with two side effects that keep the form
   // internally consistent when a choice invalidates another field's value:
   // switching to a lab course clears an incompatible starting slot, and
@@ -234,6 +248,15 @@ export function SessionDialog({
       }
       return next;
     });
+  }
+
+  // A chip fills course, batch and section in one go — through setField,
+  // in that order, so the lab-start reset (course) and the section reset
+  // (batch) still run before the assignment's own section is applied.
+  function pickAssignment(a: AssignmentView) {
+    setField("courseId", String(a.course.id));
+    setField("batchId", String(a.batch.id));
+    setField("section", a.section ?? "");
   }
 
   async function handleSubmit(e: React.FormEvent) {
@@ -401,9 +424,30 @@ export function SessionDialog({
           )}
 
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+            <Field label="Teacher">
+              <select required value={form.teacherId} onChange={(e) => setField("teacherId", e.target.value)} className={selectClass}>
+                <option value="">Select teacher</option>
+                {ref?.teachers.map((t) => <option key={t.id} value={t.id}>{t.initials} — {t.name}</option>)}
+              </select>
+              {hasAssignments && (
+                <AssignedCourseChips
+                  assignments={assignments}
+                  form={form}
+                  teacherInitials={selectedTeacher?.initials ?? ""}
+                  onPick={pickAssignment}
+                />
+              )}
+            </Field>
             <Field label="Course">
               <select required value={form.courseId} onChange={(e) => setField("courseId", e.target.value)} className={selectClass}>
                 <option value="">Select course</option>
+                {teacherAssignedCourses.length > 0 && (
+                  <optgroup label={`── Assigned to ${selectedTeacher?.initials ?? ""}`}>
+                    {teacherAssignedCourses.map((c) => (
+                      <option key={c.id} value={c.id}>{courseOptionLabel(c)}</option>
+                    ))}
+                  </optgroup>
+                )}
                 <optgroup label="── Theory">
                   {ref?.courses.filter((c) => c.type === "THEORY").map((c) => (
                     <option key={c.id} value={c.id}>{courseOptionLabel(c)}</option>
@@ -416,12 +460,6 @@ export function SessionDialog({
                 </optgroup>
               </select>
             </Field>
-            <Field label="Teacher">
-              <select required value={form.teacherId} onChange={(e) => setField("teacherId", e.target.value)} className={selectClass}>
-                <option value="">Select teacher</option>
-                {ref?.teachers.map((t) => <option key={t.id} value={t.id}>{t.initials} — {t.name}</option>)}
-              </select>
-            </Field>
             <Field label="Room">
               <select required value={form.roomId} onChange={(e) => setField("roomId", e.target.value)} className={selectClass}>
                 <option value="">Select room</option>
@@ -429,6 +467,15 @@ export function SessionDialog({
               </select>
             </Field>
           </div>
+
+          {hasAssignments && (
+            <AssignmentAdvice
+              assignments={assignments}
+              form={form}
+              sectionRequired={hasSections}
+              onUseTeacher={(id) => setField("teacherId", id)}
+            />
+          )}
 
           {form.day && form.timeSlotId && (
             <div>
