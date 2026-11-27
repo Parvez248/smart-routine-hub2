@@ -6,7 +6,10 @@
  *    whichever version is selected;
  *  - the "Add New Session" form (the original, always-visible way to add a
  *    class) alongside SessionDialog (Step 36's on-grid inline add/edit —
- *    same endpoints, just a second entry point opened from a grid cell);
+ *    same endpoints, just a second entry point opened from a grid cell).
+ *    Both put Teacher first and, when the version has teaching assignments
+ *    (Step 54), offer the chosen teacher's assigned courses — advice only;
+ *    the body sent to /api/sessions is unchanged;
  *  - cancel/restore and delete for existing sessions;
  *  - the Find Free Rooms tool;
  *  - the Step 41 Combine/Split actions (a Sec 1 + Sec 2 pair → one "Both"
@@ -35,6 +38,8 @@ import { SessionDialog, type SessionFormValues } from "@/app/components/routine/
 import { combineSlotLabels, mergeLabPairs } from "@/app/components/routine/labMerge";
 import { courseOptionLabel } from "@/app/components/routine/RowBadges";
 import { canCombine, sectionLabel, sectionOptionsFor, sectionOptionLabel } from "@/lib/ui/sections";
+import { assignedCourses, assignmentsForTeacher, useAssignments, type AssignmentView } from "@/app/components/routine/useAssignments";
+import { AssignedCourseChips, AssignmentAdvice } from "@/app/components/routine/AssignmentHints";
 
 type Course   = { id: number; code: string; title: string; type: string };
 type Teacher  = { id: number; initials: string; name: string };
@@ -133,6 +138,12 @@ export default function ScheduleSection() {
   const [dialogOpen, setDialogOpen] = useState(false);
   const [dialogInitial, setDialogInitial] = useState<SessionFormValues | null>(null);
 
+  // Step 54 — the selected version's teaching assignments, for the form's
+  // teacher-first suggestions. Empty (and so invisible) when it has none.
+  const { assignments, hasAny: hasAssignments } = useAssignments(
+    selectedVersionId ? Number(selectedVersionId) : null
+  );
+
   async function loadRef() {
     const res = await fetch("/api/reference");
     const json = await res.json();
@@ -209,6 +220,19 @@ export default function ScheduleSection() {
       }
       return next;
     });
+
+  const formTeacher = ref?.teachers.find((t) => String(t.id) === form.teacherId);
+  const formTeacherAssignedCourses = hasAssignments
+    ? assignedCourses(assignmentsForTeacher(assignments, form.teacherId, form.batchId))
+    : [];
+
+  // Same as SessionDialog's chip: course, batch, then section, each through
+  // `field` so the batch change's section reset runs first.
+  function pickAssignment(a: AssignmentView) {
+    field("courseId", String(a.course.id));
+    field("batchId", String(a.batch.id));
+    field("section", a.section ?? "");
+  }
 
   async function handleSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -659,10 +683,34 @@ export default function ScheduleSection() {
             )}
           </div>
 
-          {/* Row 2: Course + Teacher + Room */}
+          {/* Row 2: Teacher + Course + Room (Teacher first since Step 54) */}
           <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+            <div>
+              <Select label="Teacher" required value={form.teacherId} onChange={(v) => field("teacherId", v)}>
+                <option value="">Select teacher</option>
+                {ref?.teachers.map((t) => (
+                  <option key={t.id} value={t.id}>{t.initials} — {t.name}</option>
+                ))}
+              </Select>
+              {hasAssignments && (
+                <AssignedCourseChips
+                  assignments={assignments}
+                  form={form}
+                  teacherInitials={formTeacher?.initials ?? ""}
+                  onPick={pickAssignment}
+                />
+              )}
+            </div>
+
             <Select label="Course" required value={form.courseId} onChange={(v) => field("courseId", v)}>
               <option value="">Select course</option>
+              {formTeacherAssignedCourses.length > 0 && (
+                <optgroup label={`── Assigned to ${formTeacher?.initials ?? ""}`}>
+                  {formTeacherAssignedCourses.map((c) => (
+                    <option key={c.id} value={c.id}>{courseOptionLabel(c)}</option>
+                  ))}
+                </optgroup>
+              )}
               <optgroup label="── Theory">
                 {ref?.courses.filter((c) => c.type === "THEORY").map((c) => (
                   <option key={c.id} value={c.id}>{courseOptionLabel(c)}</option>
@@ -675,13 +723,6 @@ export default function ScheduleSection() {
               </optgroup>
             </Select>
 
-            <Select label="Teacher" required value={form.teacherId} onChange={(v) => field("teacherId", v)}>
-              <option value="">Select teacher</option>
-              {ref?.teachers.map((t) => (
-                <option key={t.id} value={t.id}>{t.initials} — {t.name}</option>
-              ))}
-            </Select>
-
             <Select label="Room" required value={form.roomId} onChange={(v) => field("roomId", v)}>
               <option value="">Select room</option>
               {ref?.rooms.map((r) => (
@@ -689,6 +730,15 @@ export default function ScheduleSection() {
               ))}
             </Select>
           </div>
+
+          {hasAssignments && (
+            <AssignmentAdvice
+              assignments={assignments}
+              form={form}
+              sectionRequired={formBatchSectionOptions.length > 0}
+              onUseTeacher={(id) => field("teacherId", id)}
+            />
+          )}
 
           {status && <Message type={status.type}>{status.msg}</Message>}
 

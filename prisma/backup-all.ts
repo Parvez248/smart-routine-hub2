@@ -13,8 +13,8 @@ import { getDb } from "../lib/db";
  * hard-coded to "pre-step50", which meant editing this file every step.
  *
  * Every table in schema.prisma must appear here; the exam tables (Step 49/
- * 49b) and the per-version period tables (Step 52) were each added when
- * their step's backup had to include them. A table added by the step that
+ * 49b), the per-version period tables (Step 52) and TeachingAssignment
+ * (Step 54) were each added when their step's backup had to include them. A table added by the step that
  * is *about* to run doesn't exist in the database (nor in the generated
  * client) when its own pre-migration snapshot is taken, so each one is
  * read through `tableOrNull`, which reports it as absent instead of
@@ -39,6 +39,7 @@ async function main() {
     users, teachers, students, courses, rooms, batches,
     timeSlots, routineVersions, sessions, reschedules, notices, alarms,
     examTerms, exams, examRooms, specialBlocks, specialBlockBatches,
+    teachingAssignments,
   ] = await Promise.all([
     tableOrNull(db.user),
     tableOrNull(db.teacher),
@@ -57,6 +58,7 @@ async function main() {
     tableOrNull(db.examRoom),
     tableOrNull(db.specialBlock),
     tableOrNull(db.specialBlockBatch),
+    tableOrNull(db.teachingAssignment),
   ]);
 
   const tables: Record<string, unknown[] | null> = {
@@ -66,6 +68,7 @@ async function main() {
     Reschedule: reschedules, Notice: notices, Alarm: alarms,
     ExamTerm: examTerms, Exam: exams, ExamRoom: examRooms,
     SpecialBlock: specialBlocks, SpecialBlockBatch: specialBlockBatches,
+    TeachingAssignment: teachingAssignments,
   };
 
   const dir = join(__dirname, "backups");

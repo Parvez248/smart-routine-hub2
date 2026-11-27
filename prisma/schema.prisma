@@ -33,21 +33,25 @@ enum ClassType {
 }
 
 model Course {
-  id       Int       @id @default(autoincrement())
-  code     String    @unique
-  title    String
-  type     ClassType @default(THEORY)
-  sessions Session[]
+  id          Int                  @id @default(autoincrement())
+  code        String               @unique
+  title       String
+  type        ClassType            @default(THEORY)
+  sessions    Session[]
   // Back-relation only (Step 49) — adds no column to this table.
-  exams    Exam[]
+  exams       Exam[]
+  // Back-relation only (Step 54) — adds no column to this table.
+  assignments TeachingAssignment[]
 }
 
 model Teacher {
-  id       Int       @id @default(autoincrement())
-  initials String    @unique
-  name     String
-  userId   Int?      @unique
-  sessions Session[]
+  id          Int                  @id @default(autoincrement())
+  initials    String               @unique
+  name        String
+  userId      Int?                 @unique
+  sessions    Session[]
+  // Back-relation only (Step 54) — adds no column to this table.
+  assignments TeachingAssignment[]
 }
 
 model Room {
@@ -60,20 +64,22 @@ model Room {
 }
 
 model Batch {
-  id            Int                 @id @default(autoincrement())
-  name          String              @unique
+  id            Int                  @id @default(autoincrement())
+  name          String               @unique
   semester      String
-  studentCount  Int                 @default(0)
+  studentCount  Int                  @default(0)
   // 1 = no sections (the whole batch is one group); 2 = split into "Sec 1"
   // and "Sec 2". Drives every "does this batch have sections?" decision —
   // the section dropdown, the grid's two section rows, Combine eligibility
   // and the API's section validation — so those no longer have to be
   // inferred from whichever sessions a version happens to contain (Step 50).
-  sectionCount  Int                 @default(1)
+  sectionCount  Int                  @default(1)
   sessions      Session[]
   // Back-relations only (Step 49, Step 52) — add no column to this table.
   exams         Exam[]
   specialBlocks SpecialBlockBatch[]
+  // Back-relation only (Step 54) — adds no column to this table.
+  assignments   TeachingAssignment[]
 }
 
 /// One period column of a day. Before Step 52 there was a single global
@@ -137,17 +143,20 @@ model Notice {
 }
 
 model RoutineVersion {
-  id            Int            @id @default(autoincrement())
-  name          String         @unique
-  isPublished   Boolean        @default(false)
+  id            Int                  @id @default(autoincrement())
+  name          String               @unique
+  isPublished   Boolean              @default(false)
   effectiveDate DateTime?
-  createdAt     DateTime       @default(now())
+  createdAt     DateTime             @default(now())
   sessions      Session[]
   // Back-relations only (Step 52) — add no column to this table. Both
   // cascade on delete, so deleting an empty version takes its own periods
   // and special blocks with it.
   timeSlots     TimeSlot[]
   specialBlocks SpecialBlock[]
+  // Back-relation only (Step 54) — adds no column to this table. Cascades
+  // on delete like the two above.
+  assignments   TeachingAssignment[]
 }
 
 model Student {
@@ -312,4 +321,26 @@ model SpecialBlockBatch {
 
   @@id([specialBlockId, batchId])
   @@index([batchId])
+}
+
+/// Step 54 — who teaches which course to which batch/section in one routine
+/// version. Planning data only: it never takes part in a conflict, capacity
+/// or section check, and a class may be scheduled without one.
+model TeachingAssignment {
+  id        Int            @id @default(autoincrement())
+  versionId Int
+  version   RoutineVersion @relation(fields: [versionId], references: [id], onDelete: Cascade)
+  teacherId Int
+  teacher   Teacher        @relation(fields: [teacherId], references: [id], onDelete: Cascade)
+  courseId  Int
+  course    Course         @relation(fields: [courseId], references: [id], onDelete: Cascade)
+  batchId   Int
+  batch     Batch          @relation(fields: [batchId], references: [id], onDelete: Cascade)
+  /// Same values as Session.section: null for a batch without sections,
+  /// otherwise "Sec 1", "Sec 2" or "Both".
+  section   String?
+  createdAt DateTime       @default(now())
+
+  @@unique([versionId, teacherId, courseId, batchId, section])
+  @@index([versionId, teacherId])
 }
