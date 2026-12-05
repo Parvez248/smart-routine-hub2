@@ -1,7 +1,10 @@
 /**
- * One teaching assignment of one routine version (Step 54). Admin-only.
+ * One teaching assignment of one routine version (Step 54, Step 55). Admin-only.
  *   PATCH  — replace its teacher/course/batch/section, with the same checks
- *            as POST (404 / 400 / 409).
+ *            as POST (404 / 400 / 409). Its remembered `semester` (Step 55)
+ *            follows the batch: a new batch records that batch's current
+ *            semester; the same batch keeps the stored one, filling it in
+ *            from the batch only when none was recorded.
  *   DELETE — remove the assignment only. It never touches sessions: a class
  *            that matched it stays in the routine.
  *
@@ -53,15 +56,17 @@ export async function PATCH(req: NextRequest, { params }: Params) {
       return NextResponse.json({ ok: false, error: "Assignment not found" }, { status: 404 });
     }
 
-    const problem = await checkAssignment(ids.versionId, parsed.data, ids.assignmentId);
-    if (problem) {
-      return NextResponse.json({ ok: false, error: problem.error }, { status: problem.status });
+    const checked = await checkAssignment(ids.versionId, parsed.data, ids.assignmentId);
+    if ("error" in checked) {
+      return NextResponse.json({ ok: false, error: checked.error }, { status: checked.status });
     }
 
     const { teacherId, courseId, batchId, section } = parsed.data;
+    const semester =
+      batchId !== existing.batchId ? checked.batch.semester : (existing.semester ?? checked.batch.semester);
     const updated = await db.teachingAssignment.update({
       where: { id: ids.assignmentId },
-      data: { teacherId, courseId, batchId, section: normaliseSection(section) },
+      data: { teacherId, courseId, batchId, section: normaliseSection(section), semester },
     });
 
     return NextResponse.json({ ok: true, data: updated });

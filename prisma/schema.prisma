@@ -339,6 +339,10 @@ model TeachingAssignment {
   /// Same values as Session.section: null for a batch without sections,
   /// otherwise "Sec 1", "Sec 2" or "Both".
   section   String?
+  /// Step 55 — the batch's semester label when this assignment was made
+  /// (e.g. "5th"). Copying to a later version uses it to find the batch that
+  /// is in that semester now. Null = not recorded (rows made before Step 55).
+  semester  String?
   createdAt DateTime       @default(now())
 
   @@unique([versionId, teacherId, courseId, batchId, section])

@@ -30,6 +30,16 @@ function sectionText(section: string | null): string {
   return section ? sectionOptionLabel(section) : "—";
 }
 
+/**
+ * The semester an assignment is printed with (Step 55): the one remembered
+ * when it was made, so an older version prints as it was taught; the
+ * batch's current semester for rows that don't record one. The list API
+ * sends `semester` alongside the AssignmentView fields.
+ */
+function semesterOf(a: AssignmentView): string {
+  return (a as AssignmentView & { semester?: string | null }).semester ?? a.batch.semester;
+}
+
 /** Groups (and sorts) the rows the chosen layout prints. */
 export function groupAssignments(assignments: AssignmentView[], options: AssignmentPrintOptions): Group[] {
   const groups = new Map<number, Group>();
@@ -43,7 +53,7 @@ export function groupAssignments(assignments: AssignmentView[], options: Assignm
     } else {
       if (options.which !== "all" && String(a.batch.id) !== options.which) continue;
       if (!groups.has(a.batch.id)) {
-        groups.set(a.batch.id, { key: a.batch.id, heading: `${a.batch.name} — ${a.batch.semester} semester`, rows: [] });
+        groups.set(a.batch.id, { key: a.batch.id, heading: a.batch.name, rows: [] });
       }
       groups.get(a.batch.id)!.rows.push(a);
     }
@@ -60,6 +70,8 @@ export function groupAssignments(assignments: AssignmentView[], options: Assignm
     list.sort((x, y) => byName(x.rows[0].batch.name, y.rows[0].batch.name));
     for (const g of list) {
       g.rows.sort((a, b) => byName(a.course.code, b.course.code) || byName(a.section ?? "", b.section ?? ""));
+      const semesters = [...new Set(g.rows.map(semesterOf))].sort(byName).join("/");
+      g.heading = `${g.heading} — ${semesters} semester`;
     }
   }
   return list;
@@ -96,7 +108,7 @@ function GroupTable({ group, options }: { group: Group; options: AssignmentPrint
             {byTeacher ? (
               <>
                 <td>{a.batch.name}</td>
-                <td>{a.batch.semester}</td>
+                <td>{semesterOf(a)}</td>
                 <td>{sectionText(a.section)}</td>
               </>
             ) : (

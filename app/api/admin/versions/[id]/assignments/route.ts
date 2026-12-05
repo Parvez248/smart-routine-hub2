@@ -3,8 +3,11 @@
  * course to which batch/section. Admin-only.
  *   GET  — this version's assignments, each with how many of the version's
  *          classes already match it (`scheduledPeriods`).
+ *          Each row also carries `semester` — its batch's semester label
+ *          when the assignment was made (Step 55; null for older rows).
  *   POST — add one. 404 for an unknown teacher/course/batch, 400 for a
- *          section that doesn't fit the batch, 409 for a duplicate.
+ *          section that doesn't fit the batch, 409 for a duplicate. Records
+ *          the chosen batch's current semester.
  * PATCH/DELETE for one assignment live in ./[assignmentId]/route.ts, and
  * the bulk "fill" in ./fill/route.ts.
  *
@@ -45,6 +48,7 @@ export async function GET(_req: NextRequest, { params }: { params: Promise<{ id:
         select: {
           id: true,
           section: true,
+          semester: true,
           teacher: { select: { id: true, initials: true, name: true } },
           course: { select: { id: true, code: true, title: true, type: true } },
           batch: { select: { id: true, name: true, semester: true, sectionCount: true } },
@@ -115,14 +119,21 @@ export async function POST(req: NextRequest, { params }: { params: Promise<{ id:
       return NextResponse.json({ ok: false, error: "Version not found" }, { status: 404 });
     }
 
-    const problem = await checkAssignment(id, parsed.data);
-    if (problem) {
-      return NextResponse.json({ ok: false, error: problem.error }, { status: problem.status });
+    const checked = await checkAssignment(id, parsed.data);
+    if ("error" in checked) {
+      return NextResponse.json({ ok: false, error: checked.error }, { status: checked.status });
     }
 
     const { teacherId, courseId, batchId, section } = parsed.data;
     const created = await db.teachingAssignment.create({
-      data: { versionId: id, teacherId, courseId, batchId, section: normaliseSection(section) },
+      data: {
+        versionId: id,
+        teacherId,
+        courseId,
+        batchId,
+        section: normaliseSection(section),
+        semester: checked.batch.semester,
+      },
     });
 
     return NextResponse.json({ ok: true, data: created }, { status: 201 });

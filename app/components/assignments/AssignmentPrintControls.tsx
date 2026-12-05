@@ -102,10 +102,21 @@ export function AssignmentPrintControls({
     return [...seen.values()].sort((a, b) => byName(a.initials, b.initials));
   }, [assignments]);
 
+  // Labelled with the semester this version's assignments remember (Step
+  // 55), not the batch's current one, so an older version's print reads as
+  // it was taught; "5th/6th" if they differ. Rows without one fall back to
+  // the batch's current semester.
   const batches = useMemo(() => {
-    const seen = new Map<number, AssignmentView["batch"]>();
-    for (const a of assignments) seen.set(a.batch.id, a.batch);
-    return [...seen.values()].sort((a, b) => byName(a.name, b.name));
+    const seen = new Map<number, { id: number; name: string; semesters: Set<string> }>();
+    for (const a of assignments) {
+      if (!seen.has(a.batch.id)) seen.set(a.batch.id, { id: a.batch.id, name: a.batch.name, semesters: new Set() });
+      seen
+        .get(a.batch.id)!
+        .semesters.add((a as AssignmentView & { semester?: string | null }).semester ?? a.batch.semester);
+    }
+    return [...seen.values()]
+      .map((b) => ({ id: b.id, name: b.name, semester: [...b.semesters].sort(byName).join("/") }))
+      .sort((a, b) => byName(a.name, b.name));
   }, [assignments]);
 
   const set = <K extends keyof AssignmentPrintOptions>(key: K, value: AssignmentPrintOptions[K]) =>
